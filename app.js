@@ -14,13 +14,13 @@ import { kick } from './cosmos.js'
 import { uploadFill, parseVRM, disposeVRM, VRM_MAX } from './vrm.js'
 
 const $ = id => document.getElementById(id)
-import { lean, renderScale, adaptiveScale } from './performance.js?v=34'
+import { lean, renderScale, adaptiveScale } from './performance.js?v=35'
 const isTouch = matchMedia('(pointer: coarse)').matches
 if (isTouch) { document.documentElement.classList.add('touch'); $('keys').textContent = 'Left thumb to walk · right thumb to look around' }
 const Y = TOWER.height, EYE = 1.65
 
 /* ---------------- renderer ---------------- */
-const renderer = new THREE.WebGLRenderer({ antialias: !lean, logarithmicDepthBuffer: false, powerPreference: 'high-performance' })
+const renderer = new THREE.WebGLRenderer({ antialias: false, logarithmicDepthBuffer: false, powerPreference: 'high-performance' })
 let qualityLevel = 0
 renderer.setPixelRatio(renderScale(innerWidth, innerHeight, devicePixelRatio, qualityLevel))
 renderer.setSize(innerWidth, innerHeight)
@@ -33,11 +33,12 @@ const camera = new THREE.PerspectiveCamera(isTouch ? 78 : 72, innerWidth / inner
 // post: multisampled HDR target (smooth edges), bloom, tone map, then a cinematic grade
 const rt = new THREE.WebGLRenderTarget(renderer.domElement.width, renderer.domElement.height, { type: THREE.HalfFloatType, samples: lean ? 0 : 2 })
 const composer = new EffectComposer(renderer, rt)
-if (lean) composer.setPixelRatio(1)
+// The HDR target already includes device scaling and scene MSAA.
+composer.setPixelRatio(1)
 composer.addPass(new RenderPass(scene, camera))
 if (!lean) {
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .32, .36, .97)
-composer.addPass(bloom)
+  const bloom = new UnrealBloomPass(new THREE.Vector2(rt.width, rt.height), .32, .36, .97)
+  composer.addPass(bloom)
 }
 composer.addPass(new OutputPass())
 const grade = new ShaderPass({
@@ -500,8 +501,7 @@ function resizeView() {
   renderer.setPixelRatio(renderScale(innerWidth, innerHeight, devicePixelRatio, qualityLevel))
   renderer.setSize(innerWidth, innerHeight)
   // The explicit render target makes the composer use physical pixels.
-  if (lean) composer.setSize(canvas.width, canvas.height)
-  else composer.setSize(innerWidth, innerHeight)
+  composer.setSize(canvas.width, canvas.height)
   grade.uniforms.uRes.value.set(innerWidth, innerHeight)
 }
 addEventListener('resize', resizeView)
@@ -516,12 +516,12 @@ avatarsReady.then(() => drawPortraits(120, 168, (name, k, src) => {
 /* ---------------- loop ---------------- */
 const timer = new THREE.Timer(); timer.connect(document)
 let frames = 0
-const toMusic = new THREE.Vector3()
+const toMusic = new THREE.Vector3(), right = new THREE.Vector3()
 renderer.setAnimationLoop(() => {
   timer.update()
   if (document.hidden) return
   const delta = timer.getDelta()
-  if (lean && walking && frames > 30) adapt(delta)
+  if (walking && frames > 30) adapt(delta)
   const dt = Math.min(delta, lean ? .1 : .05)
   ATM.uTime.value += dt
   if (walking) stepPlayer(dt)
@@ -541,7 +541,7 @@ renderer.setAnimationLoop(() => {
   if (audio && (walking || glide)) {
     toMusic.copy(roof.musicPos).sub(camera.position)
     const d = Math.hypot(toMusic.x, toMusic.z)
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion)
+    right.set(1, 0, 0).applyQuaternion(camera.quaternion)
     const side = d > .01 ? (toMusic.x * right.x + toMusic.z * right.z) / d : 0
     const edge = EDGE + .5 - Math.max(Math.abs(camera.position.x), Math.abs(camera.position.z))
     audio.listen(d, side, Math.max(0, edge))

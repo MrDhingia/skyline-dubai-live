@@ -19,9 +19,11 @@ export function buildLounge(root,colliders,seats,stage){
   }
   const drum=new T.CylinderGeometry(1,1,1,lean?36:80), small=new T.CylinderGeometry(1,1,1,12)
   const cyl=(x,z,r,h,y,m)=>put(r<.14?small:drum,m,x,y,z,r,h,r)
+  const arcs=new Map()
   function arc(x,z,r,y,w,m,start=0,len=tau){
-    const g=new T.TorusGeometry(r,w,lean?5:8,Math.ceil((lean?48:96)*len/tau),len).rotateX(Math.PI/2).rotateY(-start)
-    put(g,m,x,y,z)
+    const key=[r,w,len].join()
+    if(!arcs.has(key)) arcs.set(key,new T.TorusGeometry(r,w,lean?5:8,Math.ceil((lean?48:96)*len/tau),len).rotateX(Math.PI/2))
+    put(arcs.get(key),m,x,y,z,1,1,1,start)
   }
   function glow(x,y,z,color,power,d){
     const l=new T.PointLight(color,power,d);l.position.set(x,y,z);root.add(l)

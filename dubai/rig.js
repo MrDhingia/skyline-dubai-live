@@ -67,6 +67,9 @@ export function rig(scene,city){
          }
        }
      }
+     // These mounts are fixed once the tower geometry has loaded.
+     lines.forEach(({p},i)=>starts.setXYZ(i,p.x,p.y,p.z))
+     starts.needsUpdate=true
      fitted=true
  })
  const tri=new T.Triangle(),nearest=new T.Vector3()
@@ -144,7 +147,6 @@ export function rig(scene,city){
  // Two beats per reference second. Rotate the Burj fans to face the terrace.
  const t=count*.5, heading=Math.atan2(B.x,B.z)
  lines.forEach(({p,side,u,j,soft,host,active},i)=>{
-   starts.setXYZ(i,p.x,p.y,p.z)
    let az,el,power,length
    if(host>=0){
      az=Math.atan2(-p.x,-p.z)+side*.46+.32*Math.sin(t*.31+host)
@@ -169,6 +171,6 @@ export function rig(scene,city){
    ends.setXYZ(i,p.x+span*Math.sin(az),p.y+length*Math.sin(el),p.z+span*Math.cos(az))
    style.setXY(i,host>=0 ? (soft?6:3.8) : (soft?8:3.25),power*(.9+.32*beat))
  })
- starts.needsUpdate=ends.needsUpdate=style.needsUpdate=true
+ ends.needsUpdate=style.needsUpdate=true
  }
 }

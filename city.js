@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { buildCity as downtown } from './dubai/city.js?v=26'
 import { createSky } from './dubai/sky.js'
 import { createTraffic } from './dubai/vehicles.js?v=34'
-import { architecture,rig } from './dubai/rig.js?v=31'
+import { architecture,rig } from './dubai/rig.js?v=35'
 import MAP from './dubai/map.js'
 
 // Restore the map's metre scale around the club. Align the line from the host to the Burj with local -Z.
@@ -71,14 +71,19 @@ export function buildCity(scene,renderer){
   const reflect=city.water.onBeforeRender
   let pass=0
   city.water.onBeforeRender=function(...args){
-    if(pass++%(lean?30:4)===0)reflect.apply(this,args)
+    if(pass++%(lean?30:8)===0)reflect.apply(this,args)
   }
   const eye=new THREE.Vector3()
-  let t=5
+  let t=5, trafficDt=0
   return {ready:city.ready,map,distance,update(camera,dt,beat,count){
     t+=dt
     city.update(dt,t,1,count,beat)
-    traffic.update(dt,t,1,map.worldToLocal(eye.copy(camera.position)))
+    // Only background traffic is rate limited. Music cues still run every frame.
+    trafficDt+=dt
+    if(lean || trafficDt>=1/30-0.0005){
+      traffic.update(trafficDt,t,1,map.worldToLocal(eye.copy(camera.position)))
+      trafficDt=0
+    }
     lasers(true,count,beat)
     phase(count,beat)
   }}

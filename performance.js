@@ -4,7 +4,11 @@ export const lean = matchMedia('(pointer: coarse)').matches ||
   new URLSearchParams(location.search).get('performance') === '1'
 
 export function renderScale(width, height, dpr, level) {
-  if (!lean) return Math.min(dpr, 1.4)
+  // Bound HDR buffer memory on 4K displays. Keep native 1440p at full quality.
+  if (!lean) {
+    const limit = Math.sqrt(2560 * 1440 / Math.max(1, width * height))
+    return Math.min(dpr, 1.4, limit) * [1, .90, .80][level]
+  }
   const limit = Math.sqrt(600000 / Math.max(1, width * height))
   return Math.min(dpr, 1, limit) * [1, .85, .72][level]
 }
@@ -19,8 +23,8 @@ export function adaptiveScale(change) {
     if (elapsed < 2) return
     const fps = samples / elapsed
     samples = elapsed = 0
-    fast = fps > 48 ? fast + 1 : 0
-    if (fps < 28 && level < 2) change(++level)
+    fast = fps > (lean ? 48 : 54) ? fast + 1 : 0
+    if (fps < (lean ? 28 : 36) && level < 2) change(++level)
     else if (fast >= 4 && level > 0) { fast = 0; change(--level) }
   }
 }
