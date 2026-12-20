@@ -3,7 +3,7 @@ import { createSparkle } from './dubai/sparkle.js?v=25'
 import * as THREE from 'three'
 import { buildCity as downtown } from './dubai/city.js?v=26'
 import { createSky } from './dubai/sky.js'
-import { createTraffic } from './dubai/vehicles.js?v=34'
+import { createTraffic } from './dubai/vehicles.js?v=36'
 import { architecture,rig } from './dubai/rig.js?v=35'
 import MAP from './dubai/map.js'
 

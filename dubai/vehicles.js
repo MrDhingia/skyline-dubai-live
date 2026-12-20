@@ -1,7 +1,6 @@
-// Road traffic, flying cars and their glowing blue trails.
+// Flying cars and their glowing blue trails.
 import * as THREE from 'three'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { BURJ, BOUNDS, PROP } from './city.js'
+import { BURJ, BOUNDS } from './city.js'
 import * as T from './textures.js'
 
 const { rand, pick } = T
@@ -92,9 +91,8 @@ class Trail {
 import { lean } from '../performance.js?v=34'
 export function createTraffic(scene, city) {
   const updaters = []
-  const nightLights = [] // { mat, day, night }
 
-  // ---------- road network: cars follow the real roads and turn at junctions ----------
+  // ---------- street paths guide the airborne taxis ----------
   const nodeKey = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2)
   const atNode = new Map() // node -> [{ road, dir }] ways you can drive into from that node
   const roads = city.roads.filter(r => r.p.length > 1)
@@ -179,57 +177,10 @@ export function createTraffic(scene, city) {
     return tmpOut
   }
 
-  // ---------- road cars (instanced: one draw call per part for all cars) ----------
-  const CARS = lean ? 64 : 320
-  const bodyGeo = new RoundedBoxGeometry(4.3, 1.0, 1.9, 2, 0.32)
-  const cabinGeo = new RoundedBoxGeometry(2.3, 0.8, 1.72, 2, 0.28)
-  const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 10)
-  wheelGeo.rotateX(Math.PI / 2)
-  const lightGeo = new THREE.BoxGeometry(0.08, 0.2, 0.5)
-  const tyre = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.9 })
-  const glass = new THREE.MeshStandardMaterial({ color: 0x18222c, metalness: 0.9, roughness: 0.08 })
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3d6, emissiveIntensity: 0.4 })
-  const tailMat = new THREE.MeshStandardMaterial({ color: 0xff3030, emissive: 0xff1a1a, emissiveIntensity: 0.4 })
-  nightLights.push({ mat: headMat, day: 0.4, night: 6 }, { mat: tailMat, day: 0.4, night: 4 })
-  const paint = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.75, roughness: 0.28 })
-  const PAINTS = ['#f4f4f4', '#111214', '#b3121b', '#203a5c', '#c0c6cc', '#e7b30d', '#1e6fd9', '#5d646b'].map(c => new THREE.Color(c))
-  const local = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z)
-  const PARTS = [
-    { mesh: new THREE.InstancedMesh(bodyGeo, paint, CARS), at: [local(0, 0.85, 0)] },
-    { mesh: new THREE.InstancedMesh(cabinGeo, glass, CARS), at: [local(-0.3, 1.65, 0)] },
-    { mesh: new THREE.InstancedMesh(wheelGeo, tyre, CARS * 4), at: [[1.35, 0.85], [1.35, -0.85], [-1.35, 0.85], [-1.35, -0.85]].map(([x, z]) => local(x, 0.38, z)) },
-    { mesh: new THREE.InstancedMesh(lightGeo, headMat, CARS * 2), at: [0.6, -0.6].map(z => local(2.16, 0.95, z)) },
-    { mesh: new THREE.InstancedMesh(lightGeo, tailMat, CARS * 2), at: [0.6, -0.6].map(z => local(-2.16, 0.95, z)) },
-  ]
-  PARTS[0].mesh.castShadow = true
-  for (const part of PARTS) {
-    part.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-    part.mesh.frustumCulled = false
-    scene.add(part.mesh)
-  }
-  const cars = []
-  for (let i = 0; i < CARS; i++) {
-    const f = {}
-    spawn(f)
-    cars.push(f)
-    PARTS[0].mesh.setColorAt(i, PAINTS[Math.floor(rand() * PAINTS.length)])
-  }
-  const carM = new THREE.Matrix4()
-  const partM = new THREE.Matrix4()
-  const cq = new THREE.Quaternion()
-  const cp = new THREE.Vector3()
-  const cs = new THREE.Vector3(PROP, PROP, PROP)
-  const yAxis = new THREE.Vector3(0, 1, 0)
-  updaters.push(dt => {
-    cars.forEach((f, i) => {
-      const o = advance(f, dt)
-      carM.compose(cp.set(o.x, 0.25, o.z), cq.setFromAxisAngle(yAxis, o.a), cs)
-      for (const part of PARTS) part.at.forEach((m, j) => part.mesh.setMatrixAt(i * part.at.length + j, partM.multiplyMatrices(carM, m)))
-    })
-    for (const part of PARTS) part.mesh.instanceMatrix.needsUpdate = true
-  })
-
   // ---------- flying cars ----------
+  const lightGeo = new THREE.BoxGeometry(0.08, 0.2, 0.5)
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3d6, emissiveIntensity: 6 })
+  const glass = new THREE.MeshStandardMaterial({ color: 0x18222c, metalness: 0.9, roughness: 0.08 })
   const flyBody = new THREE.CapsuleGeometry(0.75, 2.6, 6, 16)
   flyBody.rotateZ(Math.PI / 2)
   flyBody.scale(1, 0.62, 1)
@@ -321,7 +272,6 @@ export function createTraffic(scene, city) {
       c.off = 0
       place(c.f, o.x, c.y + Math.sin(t * 1.1 + c.ph) * 1.2, o.z, o.a, 0, camPos, glow)
     }
-    for (const n of nightLights) n.mat.emissiveIntensity = n.day + (n.night - n.day) * k
   })
 
   return {
