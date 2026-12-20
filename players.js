@@ -39,6 +39,8 @@ function wrap(x, text, max) {
 
 export function createPlayers(scene, Y) {
   const root = new THREE.Group(); root.position.y = Y; scene.add(root)
+  const view=new THREE.Frustum(),clip=new THREE.Matrix4()
+  const avatarBounds=new THREE.Sphere(new THREE.Vector3(),3)
   const all = new Map()
 
   function upsert(id, p) {
@@ -93,7 +95,8 @@ export function createPlayers(scene, Y) {
       e.bubble = label(text, { wrap: true, weight: 600, bg: 'rgba(226,218,211,.9)', color: '#1a0c0a', scale: .0028 })
       e.bubble.position.y = 2.22 + e.bubble.scale.y / 2; e.body.add(e.bubble); e.bubbleT = 7
     },
-    update(dt, t) {
+    update(dt, t, camera) {
+      view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
       const k = 1 - Math.exp(-dt * 10)
       HEAD_TIME.value = t
       for (const e of all.values()) {
@@ -103,7 +106,13 @@ export function createPlayers(scene, Y) {
         let dy = e.tyaw - e.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); e.yaw += dy * k
         const sp = Math.hypot(e.x - ox, e.z - oz) / Math.max(dt, 1e-3)
                 e.wk = (e.wk || 0) + (Math.min(1, sp / 1.2) - (e.wk || 0)) * (1 - Math.exp(-dt * 5))
-        animateAvatar(e.body, dt, e.wk > .08 ? e.wk : 0)
+        avatarBounds.center.set(e.x,Y+1,e.z)
+        const inView=e.body.visible && view.intersectsSphere(avatarBounds)
+        e.animDt=(e.animDt||0)+dt
+        if(inView || e.animDt>=.1){
+          animateAvatar(e.body,e.animDt,e.wk > .08 ? e.wk : 0)
+          e.animDt=0
+        }
         e.tag.position.y=e.body.userData.sitting?1.69:2
         e.body.position.set(e.x, 0, e.z)
         e.body.rotation.y = e.yaw + Math.PI   // camera looks down -z; the figure faces +z

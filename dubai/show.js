@@ -1,5 +1,5 @@
 import * as T from 'three'
-export function fountain(root,inside){
+export function fountain(root,inside,waterY){
  const jets=[],v=new T.Vector3(),axis=new T.Vector3(0,1,0),obj=new T.Object3D()
  // Register the lake shoreline against the Esri overhead reference
  function add(x,z,id,a,core=false){
@@ -42,7 +42,15 @@ export function fountain(root,inside){
  spray.setAttribute('position',pts)
  const mist=new T.Points(spray,new T.PointsMaterial({size:.16,color:0xe7faff,transparent:true,opacity:.72,depthWrite:false}))
  mist.frustumCulled=false;mist.renderOrder=8;root.add(mist)
- function update(count,k,beat){
+ // Cover the highest beat, spray spread and reflected jets in map coordinates.
+ const bounds=new T.Box3().setFromPoints(jets.map(j=>j.position))
+ bounds.expandByVector(new T.Vector3(7,0,7))
+ bounds.max.y=54
+ bounds.min.y=2*waterY-bounds.max.y
+ function update(count,k,beat,view){
+ const visible=view.intersectsBox(bounds)
+ streams.visible=feet.visible=mist.visible=visible
+ if(!visible)return
  const t=count*.5,bar=count*Math.PI/2
  mat.uniforms.clock.value=t;mat.uniforms.dark.value=k
  feet.material.color.setRGB(.32+.55*k+.42*beat,.85+.3*k,1.1+.31*k)

@@ -1,9 +1,9 @@
 import { lean } from './performance.js?v=34'
 import { createSparkle } from './dubai/sparkle.js?v=25'
 import * as THREE from 'three'
-import { buildCity as downtown } from './dubai/city.js?v=26'
+import { buildCity as downtown } from './dubai/city.js?v=37'
 import { createSky } from './dubai/sky.js'
-import { createTraffic } from './dubai/vehicles.js?v=36'
+import { createTraffic } from './dubai/vehicles.js?v=37'
 import { architecture,rig } from './dubai/rig.js?v=35'
 import MAP from './dubai/map.js'
 
@@ -57,7 +57,7 @@ export function buildCity(scene,renderer){
   const sky=createSky(scene,renderer)
   sky.setNight(1,0)
   scene.fog.density=.00037
-  const city=downtown(map),traffic=createTraffic(map,city)
+  const city=downtown(map,{x,z}),traffic=createTraffic(map,city)
   const lasers=rig(map,city),district=architecture(map),phase=towerLights(map,city)
   district(1)
   city.water.material.uniforms.sunDirection.value.copy(sky.sunDir)
@@ -73,15 +73,18 @@ export function buildCity(scene,renderer){
   city.water.onBeforeRender=function(...args){
     if(pass++%(lean?30:8)===0)reflect.apply(this,args)
   }
-  const eye=new THREE.Vector3()
+  const eye=new THREE.Vector3(),view=new THREE.Frustum(),clip=new THREE.Matrix4()
   let t=5, trafficDt=0
   return {ready:city.ready,map,distance,update(camera,dt,beat,count){
     t+=dt
-    city.update(dt,t,1,count,beat)
+    map.updateWorldMatrix(true,false)
+    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(map.matrixWorld)
+    view.setFromProjectionMatrix(clip)
+    city.update(dt,t,1,count,beat,view)
     // Only background traffic is rate limited. Music cues still run every frame.
     trafficDt+=dt
     if(lean || trafficDt>=1/30-0.0005){
-      traffic.update(trafficDt,t,1,map.worldToLocal(eye.copy(camera.position)))
+      traffic.update(trafficDt,t,1,map.worldToLocal(eye.copy(camera.position)),view)
       trafficDt=0
     }
     lasers(true,count,beat)

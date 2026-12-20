@@ -1,6 +1,6 @@
 // Flying cars and their glowing blue trails.
 import * as THREE from 'three'
-import { BURJ, BOUNDS } from './city.js'
+import { BURJ, BOUNDS } from './city.js?v=37'
 import * as T from './textures.js'
 
 const { rand, pick } = T
@@ -39,13 +39,14 @@ class Trail {
     geo.setIndex(idx)
     this.geo = geo
     this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }))
-    this.mesh.frustumCulled = false
+    this.bounds = new THREE.Box3()
+    this.geo.boundingSphere = new THREE.Sphere()
     scene.add(this.mesh)
     this.tmp = new THREE.Vector3()
     this.side = new THREE.Vector3()
     this.toCam = new THREE.Vector3()
   }
-  update(head, camPos, glow) {
+  update(head, camPos, glow, view) {
     const p = this.pts
     if (!p.length || p[0].distanceTo(head) > 25) {
       // first frame, or the car wrapped around: restart the trail
@@ -57,6 +58,13 @@ class Trail {
       p.splice(1, 0, head.clone())
       if (p.length > this.n) p.pop()
     }
+    // Always retain path history. Skip ribbon math only when both it and
+    // its lake reflection are outside the camera.
+    this.bounds.setFromPoints(p).expandByScalar(this.width)
+    this.bounds.getBoundingSphere(this.geo.boundingSphere)
+    this.bounds.min.y=Math.min(this.bounds.min.y,.2-this.bounds.max.y)
+    this.mesh.visible=view.intersectsBox(this.bounds)
+    if(!this.mesh.visible)return
     for (let i = 0; i < this.n; i++) {
       const a = p[Math.min(i, p.length - 1)]
       const prev = p[Math.max(0, Math.min(i - 1, p.length - 1))]
@@ -195,6 +203,8 @@ export function createTraffic(scene, city) {
   const NEON = ['#00e5ff', '#ff2bd6', '#7cff4f', '#ffb000', '#8a5cff']
   const neonMats = NEON.map(c => new THREE.MeshBasicMaterial({ color: c }))
   const exhaustMat = new THREE.MeshBasicMaterial({ color: 0x7fd0ff })
+  // Share a draw call per geometry/material combination across the fleet.
+  const groups=new Map()
   function flyer() {
     const g = new THREE.Group()
     g.add(new THREE.Mesh(flyBody, pick(hull)))
@@ -215,7 +225,12 @@ export function createTraffic(scene, city) {
     const hl = new THREE.Mesh(lightGeo, headMat)
     hl.position.set(2.05, 0, 0)
     g.add(hl)
-    scene.add(g)
+    for(const part of g.children){
+      part.updateMatrix()
+      const key=part.geometry.id+':'+part.material.id
+      if(!groups.has(key))groups.set(key,[])
+      groups.get(key).push(part)
+    }
     return { g, trail: new Trail(scene, 0x2f8fff) }
   }
   const lanes = []
@@ -240,15 +255,36 @@ export function createTraffic(scene, city) {
     taxis.push(t)
   }
 
+  const batches=[]
+  for(const parts of groups.values()){
+    const mesh=new THREE.InstancedMesh(parts[0].geometry,parts[0].material,parts.length)
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    mesh.frustumCulled=false
+    scene.add(mesh)
+    batches.push(mesh)
+    for(const part of parts)part.batch=mesh
+  }
+  const transform=new THREE.Matrix4(), hullBox=new THREE.Box3()
   const head = new THREE.Vector3()
   const back = new THREE.Vector3()
+  let view
   function place(f, x, y, z, a, bank, camPos, glow) {
     f.g.position.set(x, y, z)
     f.g.rotation.set(bank, a, 0, 'YXZ')
+    // Keep a margin for movement between traffic ticks and include lake reflections.
+    hullBox.min.set(x-6,.2-y-6,z-6)
+    hullBox.max.set(x+6,y+6,z+6)
+    if(view.intersectsBox(hullBox)){
+      f.g.updateMatrix()
+      for(const part of f.g.children){
+        const mesh=part.batch
+        mesh.setMatrixAt(mesh.count++,transform.multiplyMatrices(f.g.matrix,part.matrix))
+      }
+    }
     // trail starts at the exhaust, behind the car
     back.set(-Math.cos(a), 0, Math.sin(a))
     head.set(x, y - 0.05, z).addScaledVector(back, 1.9)
-    f.trail.update(head, camPos, glow)
+    f.trail.update(head, camPos, glow, view)
   }
   updaters.push((dt, t, k, camPos) => {
     const glow = 0.55 + 0.45 * k
@@ -275,8 +311,14 @@ export function createTraffic(scene, city) {
   })
 
   return {
-    update(dt, t, k, camPos) {
+    update(dt, t, k, camPos, frustum) {
+      view=frustum
+      for(const mesh of batches)mesh.count=0
       for (const u of updaters) u(dt, t, k, camPos)
+      for(const mesh of batches){
+        mesh.visible=mesh.count>0
+        if(mesh.visible)mesh.instanceMatrix.needsUpdate=true
+      }
     },
   }
 }

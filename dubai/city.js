@@ -1,5 +1,5 @@
 import {landmark} from './landmarks.js'
-import {fountain} from './show.js?v=26'
+import {fountain} from './show.js?v=37'
 // Downtown Dubai built from OpenStreetMap data (src/data/downtown.json, made by tools/build-map.cjs):
 // real building footprints and heights, roads, Burj Khalifa Lake, the Dubai Canal and parks,
 // all at one uniform scale so the Burj model stands BURJ_HEIGHT tall.
@@ -269,7 +269,27 @@ async function loadBurj(facade, roof, metal) {
   return mesh
 }
 
-export function buildCity(scene) {
+export function buildCity(scene, terrace) {
+  // All reachable cameras are close to this rooftop. Choose street detail once,
+  // so turning the camera never causes visible changes in detail.
+  const distance = (x,z) => Math.hypot(x-terrace.x,z-terrace.z)
+  function streetTiles(source, farGeometry) {
+    const tiles = new Map(), matrix = new THREE.Matrix4()
+    for(let i=0;i<source.count;i++){
+      source.getMatrixAt(i,matrix)
+      const x=matrix.elements[12],z=matrix.elements[14]
+      const key=distance(x,z)<115?'near':Math.floor((x-terrace.x)/550)+','+Math.floor((z-terrace.z)/550)
+      if(!tiles.has(key))tiles.set(key,[])
+      tiles.get(key).push(i)
+    }
+    for(const [key,ids] of tiles){
+      const mesh=new THREE.InstancedMesh(key==='near'?source.geometry:farGeometry,source.material,ids.length)
+      ids.forEach((id,i)=>{source.getMatrixAt(id,matrix);mesh.setMatrixAt(i,matrix)})
+      mesh.receiveShadow=source.receiveShadow
+      mesh.castShadow=source.castShadow
+      root.add(mesh)
+    }
+  }
   const root = new THREE.Group()
   scene.add(root)
   const roofs=[]
@@ -402,7 +422,10 @@ export function buildCity(scene) {
         if (r.w < 3.4) continue
         const len = Math.hypot(x2 - x1, z2 - z1)
         const ang = Math.atan2(-(z2 - z1), x2 - x1)
-        for (let d = 1.2; d < len - 1; d += 3.2) dashes.push([x1 + ((x2 - x1) * d) / len, z1 + ((z2 - z1) * d) / len, ang])
+        for (let d = 1.2; d < len - 1; d += 3.2) {
+          const x=x1+(x2-x1)*d/len, z=z1+(z2-z1)*d/len
+          if(distance(x,z)<210)dashes.push([x,z,ang])
+        }
       }
     }
     addMesh(rb.geometry(), asphaltMat, false, true)
@@ -429,18 +452,28 @@ export function buildCity(scene) {
   const buildings = []
   const bGrid = makeGrid(25)
   {
+    // Split the heavy trim batches spatially. Preserve roof meshes for laser fitting.
+    const sectors = new Map()
+    let sector
     const byMat = new Map()
     const limestone=new THREE.MeshStandardMaterial({color:0xf6e0bb,roughness:.52})
     const titanium=new THREE.MeshStandardMaterial({color:0xacc9d2,metalness:.48,roughness:.35})
     const bronze=new THREE.MeshStandardMaterial({color:0xc79b63,metalness:.38,roughness:.36})
     const recessed=new THREE.MeshStandardMaterial({color:0x224155,metalness:.42,roughness:.29})
     const bucket = mat => {
+      if(mat===limestone||mat===titanium||mat===bronze||mat===recessed){
+        if(!sector.has(mat))sector.set(mat,new Builder())
+        return sector.get(mat)
+      }
       if (!byMat.has(mat)) byMat.set(mat, new Builder())
       return byMat.get(mat)
     }
     const UW = T.TILE_W * 0.5
     const UH = T.TILE_H * 0.5
     for (const b of MAP.buildings) {
+      const key=Math.floor(b.p[0]/480)+','+Math.floor(b.p[1]/480)
+      if(!sectors.has(key))sectors.set(key,new Map())
+      sector=sectors.get(key)
       let p = pts(b.p)
       if (signedArea(p) < 0) p = p.reverse()
       const r = Math.min(b.s, 999) / 1000
@@ -507,6 +540,7 @@ export function buildCity(scene) {
         bGrid.add(box, item)
       }
     }
+    for(const tile of sectors.values())for(const [mat,builder] of tile)addMesh(builder.geometry(),mat)
     for (const [mat, builder] of byMat) {
       const glow = mat.emissive && mat.color.equals(mat.emissive)
       const mesh=addMesh(builder.geometry(), mat, !glow, !glow)
@@ -665,13 +699,22 @@ export function buildCity(scene) {
     })
     trunks.castShadow = fronds.castShadow = true
     trunks.receiveShadow = fronds.receiveShadow = true
-    root.add(trunks, fronds)
+    const slim=new THREE.CylinderGeometry(.17,.27,1,4,1,true).translate(0,.5,0)
+    const stem=slim.attributes.position
+    for(let i=0;i<stem.count;i++)stem.setX(i,stem.getX(i)+stem.getY(i)*LEAN)
+    slim.computeVertexNormals()
+    const leaf=new THREE.PlaneGeometry(3.6,1.1,3,1).translate(1.8,0,0).rotateX(-Math.PI/2)
+    const tips=leaf.attributes.position
+    for(let i=0;i<tips.count;i++)tips.setY(i,-.14*tips.getX(i)**2+Math.abs(tips.getZ(i))*.35)
+    leaf.computeVertexNormals()
+    streetTiles(trunks,slim)
+    streetTiles(fronds,leaf)
 
     const bushMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.6, 1), new THREE.MeshStandardMaterial({ color: 0x3c7a2e, roughness: 0.9, flatShading: true }), Math.max(1, bushes.length))
     bushMesh.count = bushes.length
     bushes.forEach(([x, z, s], i) => bushMesh.setMatrixAt(i, mtx.compose(v.set(x, s * 0.3, z), q.identity(), sc.set(s, s * 0.75, s))))
     bushMesh.castShadow = true
-    root.add(bushMesh)
+    streetTiles(bushMesh,new THREE.IcosahedronGeometry(.6,0))
 
     const darkMetal = new THREE.MeshStandardMaterial({ color: 0x3d434a, metalness: 0.8, roughness: 0.35 })
     const poleGeo = new THREE.CylinderGeometry(0.07, 0.11, 6.2, 6)
@@ -690,7 +733,9 @@ export function buildCity(scene) {
       heads.setMatrixAt(i, mtx.compose(v.set(x, 6.3 * PROP, z), q, sc))
       pools.setMatrixAt(i, mtx.compose(v.set(x, 0.3, z), q, sc))
     })
-    root.add(poles, heads, pools)
+    streetTiles(poles,new THREE.CylinderGeometry(.07,.11,6.2,4,1,true).translate(0,3.1,0))
+    streetTiles(heads,new THREE.SphereGeometry(.3,5,3))
+    root.add(pools)
     updaters.push((dt, t, k) => {
       poolMat.opacity = 0.55 * k
       pools.visible = k > 0.02
@@ -698,106 +743,21 @@ export function buildCity(scene) {
   }
 
   const lake=waterPolys.find(w=>/burj/i.test(w.name))
-  const display=fountain(root,(x,z)=>inside(x,z,lake.p))
+  const display=fountain(root,(x,z)=>inside(x,z,lake.p),WATER_Y)
   const jets=display.jets
-  updaters.push((dt,t,k,count,beat)=>{
+  updaters.push((dt,t,k,count,beat,view)=>{
     water.material.uniforms.time.value+=dt*.6
-    display.update(count,k,beat)
+    display.update(count,k,beat,view)
     beacon.visible = Math.sin(t * 3) > 0
   })
 
-  // ---------- walking: keep a point out of buildings ----------
-  function resolve(pos, r, feetY) {
-    // the Burj
-    const d = Math.hypot(pos.x - BURJ.x, pos.z - BURJ.z)
-    if (d < 20 && d > 0.001) {
-      pos.x = BURJ.x + ((pos.x - BURJ.x) / d) * 20
-      pos.z = BURJ.z + ((pos.z - BURJ.z) / d) * 20
-    }
-    for (const b of bGrid.query(pos.x, pos.z)) {
-      if (feetY >= b.top) continue
-      if (pos.x < b.box.minX - r || pos.x > b.box.maxX + r || pos.z < b.box.minZ - r || pos.z > b.box.maxZ + r) continue
-      const inPoly = inside(pos.x, pos.z, b.p)
-      // nearest point on the outline
-      let best = Infinity
-      let qx = 0
-      let qz = 0
-      let nx = 0
-      let nz = 0
-      for (let i = 0; i < b.p.length; i++) {
-        const [ax, az] = b.p[i]
-        const [bx, bz] = b.p[(i + 1) % b.p.length]
-        const dx = bx - ax
-        const dz = bz - az
-        const l2 = dx * dx + dz * dz || 1
-        const t = Math.max(0, Math.min(1, ((pos.x - ax) * dx + (pos.z - az) * dz) / l2))
-        const px = ax + dx * t
-        const pz = az + dz * t
-        const dd = Math.hypot(pos.x - px, pos.z - pz)
-        if (dd < best) {
-          best = dd
-          qx = px
-          qz = pz
-          const l = Math.sqrt(l2)
-          nx = dz / l
-          nz = -dx / l
-        }
-      }
-      if (inPoly) {
-        pos.x = qx + nx * r
-        pos.z = qz + nz * r
-      } else if (best < r) {
-        pos.x = qx + ((pos.x - qx) / best) * r
-        pos.z = qz + ((pos.z - qz) / best) * r
-      }
-    }
-  }
-  // nearest point on a road, for placing the walker
-  function streetPoint(x, z) {
-    let best = null
-    let bd = Infinity
-    for (const r of roads)
-      for (const [px, pz] of r.p) {
-        const d = Math.hypot(px - x, pz - z)
-        if (d < bd) {
-          bd = d
-          best = [px, pz]
-        }
-      }
-    return best
-  }
-
-  // a spot on the lake shore, as near (x, z) as possible, where the view toward the Burj
-  // starts out over open water
-  function shorePoint(x, z) {
-    let best = null
-    let bd = Infinity
-    for (const [qx, qz] of lake ? lake.p : []) {
-      const l = Math.hypot(qx - BURJ.x, qz - BURJ.z) || 1
-      const ux = (qx - BURJ.x) / l
-      const uz = (qz - BURJ.z) / l
-      const px = qx + ux * 2.5
-      const pz = qz + uz * 2.5
-      if (inWater(px, pz) || inBuilding(px, pz, 0.6)) continue
-      let open = true
-      for (let s = 4; s <= 30 && open; s += 2) open = inWater(px - ux * s, pz - uz * s) || s > 12
-      if (!open || !inWater(px - ux * 8, pz - uz * 8)) continue
-      const d = Math.hypot(px - x, pz - z)
-      if (d < bd) {
-        bd = d
-        best = [px, pz]
-      }
-    }
-    return best || streetPoint(x, z)
-  }
-
   water.userData.dynamic = true
 
-  function update(dt, t, k,count,beat) {
+  function update(dt, t, k,count,beat,view) {
     for (const n of nightMats) n.mat.emissiveIntensity = n.day + (n.base - n.day) * k
-    for (const u of updaters) u(dt, t, k,count,beat)
+    for (const u of updaters) u(dt, t, k,count,beat,view)
   }
-  return { roofs, jets, update, water, ready, resolve, streetPoint, shorePoint, roads }
+  return { roofs, jets, update, water, ready, roads }
 }
 
 

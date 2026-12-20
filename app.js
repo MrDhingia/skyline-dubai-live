@@ -533,6 +533,7 @@ renderer.setAnimationLoop(() => {
   const clock=audio?.beatPosition() ?? -1
   const count=clock>=0 ? clock : ATM.uTime.value*2
   kick.value=beat
+  camera.updateMatrixWorld()
   city.update(camera,dt,beat,count)
   roof.update(ATM.uTime.value, beat, camera,count)
   showSeats(ATM.uTime.value)
@@ -551,7 +552,7 @@ renderer.setAnimationLoop(() => {
     others.pose(SELF, { x: player.x, z: player.z, yaw: player.body, m: !!player.moving, d: dancing, run: player.moving && (keys.has("ShiftLeft")||keys.has("ShiftRight")), sit: !!seated })
     const me = others.all.get(SELF); if (me) me.body.visible = view.d > .5
   }
-  others.update(dt, ATM.uTime.value)
+  others.update(dt, ATM.uTime.value, camera)
   if (net && walking) net.sendPose(player.x, player.z, player.body, keys.size > 0 || move.x !== 0 || move.y !== 0, dancing, !!seated, player.moving && (keys.has("ShiftLeft")||keys.has("ShiftRight")))
   grade.uniforms.uTime.value = ATM.uTime.value
   composer.render()
