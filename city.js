@@ -1,8 +1,9 @@
+import { lean } from './performance.js?v=34'
 import { createSparkle } from './dubai/sparkle.js?v=25'
 import * as THREE from 'three'
 import { buildCity as downtown } from './dubai/city.js?v=26'
 import { createSky } from './dubai/sky.js'
-import { createTraffic } from './dubai/vehicles.js'
+import { createTraffic } from './dubai/vehicles.js?v=34'
 import { architecture,rig } from './dubai/rig.js?v=31'
 import MAP from './dubai/map.js'
 
@@ -21,7 +22,7 @@ const U={uNight:{value:1},uTime:{value:0}}
 let sparkle,crown=[],burjMat
 city.ready.then(tower=>{
   tower.updateWorldMatrix(true,false)
-  sparkle=createSparkle(tower,matchMedia('(pointer: coarse)').matches?7000:14000,U)
+  sparkle=createSparkle(tower,lean?4500:14000,U)
   scene.parent.add(sparkle.points)
   burjMat = new THREE.MeshPhysicalMaterial({
     color: 0xa9bdd4, metalness: 0.8, roughness: 0.1, flatShading: true,
@@ -70,7 +71,7 @@ export function buildCity(scene,renderer){
   const reflect=city.water.onBeforeRender
   let pass=0
   city.water.onBeforeRender=function(...args){
-    if(pass++%4===0)reflect.apply(this,args)
+    if(pass++%(lean?30:4)===0)reflect.apply(this,args)
   }
   const eye=new THREE.Vector3()
   let t=5

@@ -14,13 +14,15 @@ import { kick } from './cosmos.js'
 import { uploadFill, parseVRM, disposeVRM, VRM_MAX } from './vrm.js'
 
 const $ = id => document.getElementById(id)
+import { lean, renderScale, adaptiveScale } from './performance.js?v=34'
 const isTouch = matchMedia('(pointer: coarse)').matches
 if (isTouch) { document.documentElement.classList.add('touch'); $('keys').textContent = 'Left thumb to walk · right thumb to look around' }
 const Y = TOWER.height, EYE = 1.65
 
 /* ---------------- renderer ---------------- */
-const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: false, powerPreference: 'high-performance' })
-renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.15 : 1.4))
+const renderer = new THREE.WebGLRenderer({ antialias: !lean, logarithmicDepthBuffer: false, powerPreference: 'high-performance' })
+let qualityLevel = 0
+renderer.setPixelRatio(renderScale(innerWidth, innerHeight, devicePixelRatio, qualityLevel))
 renderer.setSize(innerWidth, innerHeight)
 renderer.toneMapping = THREE.ACESFilmicToneMapping
 renderer.toneMappingExposure = 1.1
@@ -29,11 +31,14 @@ $('app').appendChild(renderer.domElement)
 const scene = new THREE.Scene()
 const camera = new THREE.PerspectiveCamera(isTouch ? 78 : 72, innerWidth / innerHeight, .14, 6500)
 // post: multisampled HDR target (smooth edges), bloom, tone map, then a cinematic grade
-const rt = new THREE.WebGLRenderTarget(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio(), { type: THREE.HalfFloatType, samples: isTouch ? 0 : 2 })
+const rt = new THREE.WebGLRenderTarget(renderer.domElement.width, renderer.domElement.height, { type: THREE.HalfFloatType, samples: lean ? 0 : 2 })
 const composer = new EffectComposer(renderer, rt)
+if (lean) composer.setPixelRatio(1)
 composer.addPass(new RenderPass(scene, camera))
+if (!lean) {
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .32, .36, .97)
 composer.addPass(bloom)
+}
 composer.addPass(new OutputPass())
 const grade = new ShaderPass({
   uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(innerWidth, innerHeight) } },
@@ -57,7 +62,7 @@ void main(){
   col += (h(vUv * uRes + fract(uTime) * 91.0) - .5) * .028;
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }` })
-composer.addPass(grade)
+if (!lean) composer.addPass(grade)
 
 const city = buildCity(scene,renderer)
 const roof = buildRooftop(scene, Y)
@@ -490,10 +495,17 @@ $('enter').onclick = () => {
   setTimeout(() => { $('hint').style.opacity = 0 }, 9000)
 }
 
-addEventListener('resize', () => {
+function resizeView() {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix()
-  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); grade.uniforms.uRes.value.set(innerWidth, innerHeight)
-})
+  renderer.setPixelRatio(renderScale(innerWidth, innerHeight, devicePixelRatio, qualityLevel))
+  renderer.setSize(innerWidth, innerHeight)
+  // The explicit render target makes the composer use physical pixels.
+  if (lean) composer.setSize(canvas.width, canvas.height)
+  else composer.setSize(innerWidth, innerHeight)
+  grade.uniforms.uRes.value.set(innerWidth, innerHeight)
+}
+addEventListener('resize', resizeView)
+const adapt = adaptiveScale(level => { qualityLevel = level; resizeView() })
 
 // load the character models while the city builds, ready for visitors
 const avatarsReady = loadAvatars().catch(e => console.warn('[skyline] avatars', e))
@@ -506,7 +518,11 @@ const timer = new THREE.Timer(); timer.connect(document)
 let frames = 0
 const toMusic = new THREE.Vector3()
 renderer.setAnimationLoop(() => {
-  timer.update(); const dt = Math.min(timer.getDelta(), .05)
+  timer.update()
+  if (document.hidden) return
+  const delta = timer.getDelta()
+  if (lean && walking && frames > 30) adapt(delta)
+  const dt = Math.min(delta, lean ? .1 : .05)
   ATM.uTime.value += dt
   if (walking) stepPlayer(dt)
   else if (glide) stepGlide(dt)

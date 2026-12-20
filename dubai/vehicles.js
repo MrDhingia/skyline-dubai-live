@@ -89,6 +89,7 @@ class Trail {
   }
 }
 
+import { lean } from '../performance.js?v=34'
 export function createTraffic(scene, city) {
   const updaters = []
   const nightLights = [] // { mat, day, night }
@@ -179,7 +180,7 @@ export function createTraffic(scene, city) {
   }
 
   // ---------- road cars (instanced: one draw call per part for all cars) ----------
-  const CARS = 320
+  const CARS = lean ? 64 : 320
   const bodyGeo = new RoundedBoxGeometry(4.3, 1.0, 1.9, 2, 0.32)
   const cabinGeo = new RoundedBoxGeometry(2.3, 0.8, 1.72, 2, 0.28)
   const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 10)
@@ -267,7 +268,7 @@ export function createTraffic(scene, city) {
     return { g, trail: new Trail(scene, 0x2f8fff) }
   }
   const lanes = []
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < (lean ? 3 : 12); i++) {
     const axis = i % 2 ? 'z' : 'x'
     const span = axis === 'x' ? [BOUNDS.minZ, BOUNDS.maxZ] : [BOUNDS.minX, BOUNDS.maxX]
     lanes.push({ axis, at: span[0] + (span[1] - span[0]) * ((Math.floor(i / 2) + 0.5) / 6) + (rand() - 0.5) * 60, y: 122 + rand() * 50, dir: i % 4 < 2 ? 1 : -1 })
@@ -281,7 +282,7 @@ export function createTraffic(scene, city) {
   for (let i = 0; i < 6; i++) orbit.push({ f: flyer(), r: [34, 42, 50][i % 3], y: [150, 175, 125][i % 3], a: i * 1.05, speed: (i % 2 ? -1 : 1) * (0.32 + rand() * 0.18) })
   const taxis = []
   // air taxis follow the streets at rooftop height
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < (lean ? 2 : 14); i++) {
     const t = { f: flyer(), speedScale: 2.2, ph: rand() * 6, y: 34 + rand() * 14 }
     spawn(t)
     t.off = 0

@@ -4,6 +4,7 @@
 // ripples, rotating spokes, spirals, twinkle and full flashes on the kick drum.
 import * as THREE from 'three'
 
+import { lean } from './performance.js?v=34'
 export const RIG = { cx: -1.5, cz: 0, h: 13.5, R0: 3.4, DR: .52, RINGS: 29, SPOKES: 72, curve: .011 }
 
 // shared pattern: ring index, spoke index -> 0..1
@@ -36,7 +37,7 @@ export function buildRig(root, opts) {
 
   /* bulbs */
   const n = RINGS * SPOKES
-  const bulbGeo = new THREE.SphereGeometry(.085, 8, 6)
+  const bulbGeo = new THREE.SphereGeometry(.085, lean ? 5 : 8, lean ? 4 : 6)
   const bulbs = new THREE.InstancedMesh(bulbGeo, null, n)
   const idx = new Float32Array(n * 2), m = new THREE.Matrix4()
   let k = 0

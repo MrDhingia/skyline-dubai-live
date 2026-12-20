@@ -4,17 +4,18 @@
 import * as THREE from 'three'
 import { RIG } from './lightrig.js'
 
+import { lean } from './performance.js?v=34'
 const NOISE = /* glsl */`
 float hn(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hn(i), hn(i + vec2(1, 0)), f.x), mix(hn(i + vec2(0, 1)), hn(i + vec2(1, 1)), f.x), f.y); }
-float fbm(vec2 p){ float v = 0.0, a = .5; for (int i = 0; i < 5; i++){ v += a * vn(p); p = p * 2.03 + 17.1; a *= .5; } return v; }`
+float fbm(vec2 p){ float v = 0.0, a = .5; for (int i = 0; i < ${lean ? 3 : 5}; i++){ v += a * vn(p); p = p * 2.03 + 17.1; a *= .5; } return v; }`
 
 export function buildAtmos(root) {
   const U = { uTime: { value: 0 }, uBeat: { value: 0 }, uRig: { value: new THREE.Vector2(RIG.cx, RIG.cz) }, uScale: { value: 800 } }
 
   /* ---------- smoke: big soft billboards ---------- */
-  const N = 90
+  const N = lean ? 24 : 90
   const geo = new THREE.InstancedBufferGeometry()
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3))
   geo.setIndex([0, 1, 2, 2, 1, 3])
@@ -84,7 +85,7 @@ void main(){
   root.add(smoke)
 
   /* ---------- floating glowing particles ---------- */
-  const P = 1100
+  const P = lean ? 460 : 1100
   const pg = new THREE.BufferGeometry()
   const pp = new Float32Array(P * 3), pd = new Float32Array(P * 4)
   for (let i = 0; i < P; i++) {

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 
+import { lean } from './performance.js?v=34'
 export function buildLounge(root,colliders,seats,stage){
   const tau=2*Math.PI, {cos,sin}=Math
   const finish=(color,metalness=.05,roughness=.45)=>new T.MeshStandardMaterial({color,metalness,roughness})
@@ -16,10 +17,10 @@ export function buildLounge(root,colliders,seats,stage){
     dummy.rotation.set(0,-a,lean,'YXZ');dummy.updateMatrix()
     group.get(m).push(dummy.matrix.clone())
   }
-  const drum=new T.CylinderGeometry(1,1,1,80), small=new T.CylinderGeometry(1,1,1,12)
+  const drum=new T.CylinderGeometry(1,1,1,lean?36:80), small=new T.CylinderGeometry(1,1,1,12)
   const cyl=(x,z,r,h,y,m)=>put(r<.14?small:drum,m,x,y,z,r,h,r)
   function arc(x,z,r,y,w,m,start=0,len=tau){
-    const g=new T.TorusGeometry(r,w,8,Math.ceil(96*len/tau),len).rotateX(Math.PI/2).rotateY(-start)
+    const g=new T.TorusGeometry(r,w,lean?5:8,Math.ceil((lean?48:96)*len/tau),len).rotateX(Math.PI/2).rotateY(-start)
     put(g,m,x,y,z)
   }
   function glow(x,y,z,color,power,d){
@@ -73,9 +74,9 @@ export function buildLounge(root,colliders,seats,stage){
   glow(X+2.3,2.6,Z,0xff52b9,6,5);glow(X+3.5,2.64,Z-2,0x208aff,15,8)
   glow(X+3.65,.57,Z+.6,0x126aff,2,4)
 
-  const rib=new RoundedBoxGeometry(.31,.74,.236,3,.094)
-  const cushion=new RoundedBoxGeometry(.99,.29,.52,3,.12)
-  const base=new RoundedBoxGeometry(.89,.22,.52,2,.06)
+  const rib=new RoundedBoxGeometry(.31,.74,.236,lean?1:3,.094)
+  const cushion=new RoundedBoxGeometry(.99,.29,.52,lean?1:3,.12)
+  const base=new RoundedBoxGeometry(.89,.22,.52,lean?1:2,.06)
   const leaf=new T.SphereGeometry(1,12,10)
   const green=finish(0x0c6066),jade=finish(0x198582)
   function planter(x,z){
