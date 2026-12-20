@@ -37,6 +37,31 @@ export async function parseVRM(buf) {
   return vrm
 }
 
+// A texture-coloured fill light for imports only. Keep authored emission and outlines intact.
+export const uploadFill = { value: .22 }
+const litMaterials = new WeakSet()
+export function lightUpload(scene) {
+  scene.traverse(mesh => {
+    if (!mesh.isMesh) return
+    for (const mat of [mesh.material].flat()) {
+      if (!mat || mat.isOutline || litMaterials.has(mat)) continue
+      if (!mat.isMToonMaterial && !mat.isMeshStandardMaterial) continue
+      litMaterials.add(mat)
+      const compile = mat.onBeforeCompile, key = mat.customProgramCacheKey
+      mat.customProgramCacheKey = () => key.call(mat) + ':clubFill'
+      mat.onBeforeCompile = function(shader, renderer) {
+        compile.call(this, shader, renderer)
+        shader.uniforms.clubFill = uploadFill
+        const anchor = mat.isMToonMaterial ? /col\s*\+=\s*totalEmissiveRadiance\s*;/ : /#include <opaque_fragment>/
+        const target = mat.isMToonMaterial ? 'col' : 'outgoingLight'
+        shader.fragmentShader = 'uniform float clubFill;\n' + shader.fragmentShader.replace(anchor,
+          target + ' += diffuseColor.rgb * clubFill;\n$&')
+      }
+      mat.needsUpdate = true
+    }
+  })
+}
+
 // put a parsed VRM into a visitor's body group (optionally scaled to a height); animateAvatar drives it
 export function dressVRM(body, vrm, height = 0) {
   const u = body.userData
@@ -44,6 +69,7 @@ export function dressVRM(body, vrm, height = 0) {
   if (u.vrm) disposeVRM(u.vrm)
   if(u.upload)disposeVRM(u.upload)
   Object.assign(u,{vrm:null,upload:null,customGLB:null,bones:null,orbit:null,vsave:null})
+  lightUpload(vrm.scene)
   if(vrm.glb)return wearGLB(body,vrm,height||1.75)
   const model = new THREE.Group(); model.add(vrm.scene)   // VRMs face +Z; players.js turns the body to where its owner looks
   let baseY = 0

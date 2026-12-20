@@ -68,6 +68,9 @@ h1{font-weight:800;font-size:clamp(1.5rem,7.4vw,5.2rem);white-space:nowrap;width
 .vpick{display:flex;gap:8px;align-items:center}
 #vclear{padding:6px 14px;border-radius:999px;border:1px dashed rgba(255,255,255,.25);background:transparent;color:rgba(243,236,230,.62);
   font:600 .62rem 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;cursor:pointer}
+#fillControl:not([hidden]){display:flex;align-items:center;gap:10px;font:600 12px system-ui;color:#eef4ff}
+#uploadFill{width:min(30vw,145px);accent-color:#9db6ff}
+#fillValue{min-width:4ch;text-align:right}
 #vclear:hover{border-color:var(--red);color:#fff}
 .apick{display:grid;grid-template-columns:repeat(7, min(74px,11vw));gap:6px;justify-content:center}
 .apick button{position:relative;padding:0 0 4px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(10,10,14,.5);
@@ -127,7 +130,7 @@ h1{font-weight:800;font-size:clamp(1.5rem,7.4vw,5.2rem);white-space:nowrap;width
 </style>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/","trystero":"https://esm.sh/trystero@0.27.0","@pixiv/three-vrm":"https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.6.1/lib/three-vrm.module.min.js",
- "./cosmos.js":"./cosmos.js?v=28","./lounge.js":"./lounge.js?v=32","./app.js":"./app.js?v=28","./atmos.js":"./atmos.js?v=28","./audio.js":"./audio.js?v=28","./avatar.js":"./avatar.js?v=28","./city.js":"./city.js?v=31","./lightrig.js":"./lightrig.js?v=28","./net.js":"./net.js?v=28","./players.js":"./players.js?v=28","./retarget.js":"./retarget.js?v=28","./rooftop.js":"./rooftop.js?v=32","./vrm.js":"./vrm.js?v=28"}}
+ "./cosmos.js":"./cosmos.js?v=28","./lounge.js":"./lounge.js?v=32","./app.js":"./app.js?v=33","./atmos.js":"./atmos.js?v=28","./audio.js":"./audio.js?v=28","./avatar.js":"./avatar.js?v=28","./city.js":"./city.js?v=31","./lightrig.js":"./lightrig.js?v=28","./net.js":"./net.js?v=28","./players.js":"./players.js?v=28","./retarget.js":"./retarget.js?v=28","./rooftop.js":"./rooftop.js?v=32","./vrm.js":"./vrm.js?v=33"}}
 </script>
 </head>
 <body>
@@ -151,6 +154,7 @@ h1{font-weight:800;font-size:clamp(1.5rem,7.4vw,5.2rem);white-space:nowrap;width
         <button type="button" data-a="vrm" role="radio" id="vtile"><i class="up">+</i><span id="vlabel">GLB / VRM</span></button>
       </div>
       <input type="file" id="vfile" accept=".vrm,.glb" hidden>
+      <label id="fillControl" hidden>Avatar brightness <input id="uploadFill" type="range" min="0" max="100" value="50"><output id="fillValue" for="uploadFill">50%</output></label>
       <div class="vpick"><button type="button" id="vclear" hidden aria-label="Stop using my uploaded avatar">Remove upload</button></div>
       <div id="vinfo" aria-live="polite"></div>
     </form>
@@ -182,7 +186,7 @@ h1{font-weight:800;font-size:clamp(1.5rem,7.4vw,5.2rem);white-space:nowrap;width
   <form id="cform" autocomplete="off"><input id="cin" maxlength="160" placeholder="Press T or Enter to chat" spellcheck="false"><button id="csend" type="submit" aria-label="Send">↵</button></form>
 </div>
 
-<script type="module" src="app.js?v=28"></script>
+<script type="module" src="app.js?v=33"></script>
 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="position:fixed;bottom:3px;right:6px;z-index:22;color:#c3cbe2;font:10px system-ui;text-shadow:0 1px 3px black">© OpenStreetMap contributors</a></body>
 </html>
 

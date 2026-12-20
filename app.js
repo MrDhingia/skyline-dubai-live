@@ -11,7 +11,7 @@ import { createNet, cleanName } from './net.js'
 import { createPlayers } from './players.js'
 import { loadAvatars, CAST, genderOf, drawPortraits } from './avatar.js'
 import { kick } from './cosmos.js'
-import { parseVRM, disposeVRM, VRM_MAX } from './vrm.js'
+import { uploadFill, parseVRM, disposeVRM, VRM_MAX } from './vrm.js'
 
 const $ = id => document.getElementById(id)
 const isTouch = matchMedia('(pointer: coarse)').matches
@@ -310,8 +310,20 @@ let lastPreset = PRESETS.includes(choice) ? choice : PRESETS.includes(localStora
 let gender = genderOf(lastPreset)
 const pname = $('pname'); pname.value = localStorage.getItem('ag-n') || ''
 const atiles = [...document.querySelectorAll('#apick button')]
+const fillSlider = $('uploadFill')
+fillSlider.value = localStorage.getItem('club-upload-fill') ?? '50'
+function setFill() {
+  uploadFill.value = Number(fillSlider.value) * .0044
+  $('fillValue').textContent = fillSlider.value + '%'
+}
+setFill()
+fillSlider.oninput = () => {
+  setFill()
+  localStorage.setItem('club-upload-fill', fillSlider.value)
+}
 function markPick() {
   if (choice === 'vrm' && !myVRM) choice = lastPreset
+  $('fillControl').hidden = choice !== 'vrm'
   atiles.forEach(b => { const on = b.dataset.a === choice; b.classList.toggle('on', on); b.setAttribute('aria-checked', on) })
 }
 const sendProfile = () => { net?.setProfile(myName, gender, choice === 'vrm' ? myVRM?.id : '', choice === 'vrm' ? '' : choice); updateSelf() }
